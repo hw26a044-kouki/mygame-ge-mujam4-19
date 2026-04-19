@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2D Side Scroller Adventure - 出社ミッション</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            touch-action: none;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F6FF 100%);
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            margin: 0 auto;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #333;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px white;
+            user-select: none;
+            display: none;
+        }
+        #title-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            z-index: 200;
+            padding: 20px;
+        }
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            pointer-events: none;
+            display: none;
+        }
+        .btn {
+            width: 70px;
+            height: 70px;
+            background: rgba(255, 255, 255, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            pointer-events: auto;
+            user-select: none;
+            backdrop-filter: blur(5px);
+        }
+        .btn:active {
+            background: rgba(255, 255, 255, 0.5);
+        }
+        #message-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            z-index: 100;
+            min-width: 300px;
+        }
+        kbd {
+            background: #444;
+            border-radius: 4px;
+            padding: 2px 6px;
+            font-size: 0.8em;
+            border: 1px solid #666;
+            color: white;
+            text-shadow: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- タイトル画面 -->
+    <div id="title-screen">
+        <h1 class="text-5xl md:text-6xl font-bold mb-4 text-blue-400 text-center">出社ミッション</h1>
+        <p class="text-lg md:text-xl mb-6 text-gray-300 text-center">目的：障害物を乗り越え、会社（ビル）に出社せよ！</p>
+        
+        <div class="bg-white/10 p-5 rounded-xl border border-white/20 mb-6 max-w-2xl w-full">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- 基本操作 -->
+                <div>
+                    <h2 class="text-sm font-bold mb-3 text-blue-300 uppercase tracking-widest border-b border-blue-300/30 pb-1">基本操作</h2>
+                    <div class="space-y-3 text-sm">
+                        <div>
+                            <p class="font-bold mb-1">PC:</p>
+                            <ul class="opacity-90">
+                                <li>移動: <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></li>
+                                <li>ジャンプ: <kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd></li>
+                            </ul>
+                        </div>
+                        <div>
+                            <p class="font-bold mb-1">Mobile:</p>
+                            <p class="opacity-90">画面下のボタンで操作</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 強化形態の特殊効果 -->
+                <div>
+                    <h2 class="text-sm font-bold mb-3 text-yellow-400 uppercase tracking-widest border-b border-yellow-400/30 pb-1">パワーアップ (ネクタイ取得)</h2>
+                    <div class="space-y-3 text-sm">
+                        <div class="flex items-start gap-2">
+                            <div class="w-3 h-3 bg-blue-500 rounded-full mt-1 shrink-0"></div>
+                            <div>
+                                <p class="font-bold text-blue-300">ラージ形態</p>
+                                <p class="text-xs opacity-90">敵の攻撃を1回耐えられるようになる。</p>
+                            </div>
+                        </div>
+                        <div class="flex items-start gap-2">
+                            <div class="w-3 h-3 bg-purple-500 rounded-full mt-1 shrink-0"></div>
+                            <div>
+                                <p class="font-bold text-purple-300">スーパー形態 (黄金のオーラ)</p>
+                                <p class="text-xs opacity-90">空中でもう一度飛べる<span class="font-bold text-yellow-400">「2段ジャンプ」</span>が解禁！</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="animate-pulse text-xl md:text-2xl font-bold text-yellow-400 mb-4">
+            [ SPACE ] キーで出社開始
+        </div>
+        <button onclick="startGame()" class="md:hidden bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-12 rounded-full text-xl shadow-lg transition-transform active:scale-95">
+            ゲームスタート
+        </button>
+    </div>
+
+    <!-- ゲームUI -->
+    <div id="ui-layer">
+        <div class="flex justify-between w-full pointer-events-none" style="width: calc(100vw - 40px)">
+            <div>
+                <div class="text-2xl font-bold">Score: <span id="score">0</span></div>
+                <div class="text-lg">Lives: <span id="lives">3</span></div>
+                <div id="status-text" class="text-sm font-bold text-blue-600">Power: Large</div>
+            </div>
+            <div class="text-right text-xs opacity-70 hidden md:block bg-white/50 p-2 rounded">
+                移動: <kbd>←</kbd><kbd>→</kbd> / ジャンプ: <kbd>Space</kbd><br>
+                スーパー時: 空中で再度ジャンプ可能
+            </div>
+        </div>
+    </div>
+
+    <!-- ゲームオーバー/クリア画面 -->
+    <div id="message-overlay">
+        <h1 id="msg-title" class="text-4xl font-bold mb-2">GAME OVER</h1>
+        <p id="msg-body" class="mb-6">スコア: 0</p>
+        <button id="restart-btn" onclick="resetGame()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full transition-all transform hover:scale-105">
+            再挑戦 (Rキー)
+        </button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- モバイルコントローラー -->
+    <div id="mobile-controls" class="controls md:hidden">
+        <div class="flex gap-4">
+            <div id="btn-left" class="btn">←</div>
+            <div id="btn-right" class="btn">→</div>
+        </div>
+        <div id="btn-jump" class="btn">UP</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const livesEl = document.getElementById('lives');
+        const statusEl = document.getElementById('status-text');
+        const overlay = document.getElementById('message-overlay');
+        const titleScreen = document.getElementById('title-screen');
+        const uiLayer = document.getElementById('ui-layer');
+        const mobileControls = document.getElementById('mobile-controls');
+        const msgTitle = document.getElementById('msg-title');
+        const msgBody = document.getElementById('msg-body');
+
+        // BGM Setup
+        const bgm = new Audio();
+        bgm.src = "https://raw.githubusercontent.com/hw26a044-kouki/materials/main/maou_bgm_8bit22.mp3";
+        bgm.loop = true;
+        bgm.volume = 0.4;
+
+        // Assets
+        const playerImg = new Image();
+        playerImg.src = "https://raw.githubusercontent.com/hw26a044-kouki/materials/main/shinsyakaijin_run_man2.png";
+        
+        const playerSmallImg = new Image();
+        playerSmallImg.src = "https://raw.githubusercontent.com/hw26a044-kouki/materials/main/yaruki_moetsuki_businessman.png";
+
+        const playerSuperImg = new Image();
+        playerSuperImg.src = "https://raw.githubusercontent.com/hw26a044-kouki/materials/main/supuer_nihonjin.png";
+
+        const goalImg = new Image();
+        goalImg.src = "https://raw.githubusercontent.com/hw26a044-kouki/materials/main/building_high2.png";
+
+        const backgroundImg = new Image();
+        backgroundImg.src = "https://raw.githubusercontent.com/hw26a044-kouki/materials/main/tatemono_buildings.png";
+
+        // Constants
+        const GRAVITY = 0.6;
+        const JUMP_FORCE = -16;
+        const DOUBLE_JUMP_FORCE = -12;
+        const MOVE_SPEED = 6;
+        const GROUND_HEIGHT = 80;
+        const PLAYER_SIZE_SUPER = 80;
+        const PLAYER_SIZE_LARGE = 60;
+        const PLAYER_SIZE_SMALL = 40;
+        const INVINCIBLE_DURATION = 120;
+
+        let gameState = {
+            score: 0,
+            lives: 3,
+            isGameOver: false,
+            isClearing: false, 
+            isStarted: false,
+            cameraX: 0
+        };
+
+        let player = {
+            x: 100,
+            y: 0,
+            width: PLAYER_SIZE_LARGE,
+            height: PLAYER_SIZE_LARGE,
+            velX: 0,
+            velY: 0,
+            onGround: false,
+            canDoubleJump: false,
+            isLarge: true,
+            isSuper: false,
+            invincible: 0,
+            facingRight: false,
+            opacity: 1.0 
+        };
+
+        let platforms = [];
+        let coins = [];
+        let enemies = [];
+        let projectiles = [];
+        let particles = [];
+        let powerUps = [];
+        let goal = { x: 6000, y: 0, width: 180, height: 280 };
+
+        let keys = {};
+        let touch = { left: false, right: false, jump: false };
+        let jumpKeyPrev = false;
+
+        function getRandomSpeed(min, max) {
+            return (Math.random() * (max - min) + min) * (Math.random() > 0.5 ? 1 : -1);
+        }
+
+        function createJumpEffect(x, y) {
+            for (let i = 0; i < 6; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 4,
+                    vy: (Math.random() - 0.5) * 2,
+                    size: Math.random() * 10 + 5,
+                    alpha: 1,
+                    life: 1.0
+                });
+            }
+        }
+
+        function initLevel() {
+            platforms = [
+                { x: 0, y: canvas.height - GROUND_HEIGHT, w: 900, h: GROUND_HEIGHT, type: 'solid' },
+                { x: 1050, y: canvas.height - GROUND_HEIGHT, w: 600, h: GROUND_HEIGHT, type: 'solid' },
+                { x: 1800, y: canvas.height - GROUND_HEIGHT, w: 1200, h: GROUND_HEIGHT, type: 'solid' },
+                { x: 3200, y: canvas.height - GROUND_HEIGHT, w: 1000, h: GROUND_HEIGHT, type: 'solid' },
+                { x: 4400, y: canvas.height - GROUND_HEIGHT, w: 1200, h: GROUND_HEIGHT, type: 'solid' },
+                { x: 5700, y: canvas.height - GROUND_HEIGHT, w: 600, h: GROUND_HEIGHT, type: 'solid' }, 
+                
+                { x: 400, y: canvas.height - 200, w: 180, h: 30, type: 'solid' },
+                { x: 1150, y: canvas.height - 240, w: 220, h: 30, type: 'solid' },
+                { x: 1950, y: canvas.height - 220, w: 180, h: 30, type: 'solid' },
+                { x: 2350, y: canvas.height - 350, w: 150, h: 30, type: 'solid' },
+                { x: 2650, y: canvas.height - 220, w: 180, h: 30, type: 'solid' },
+                { x: 3400, y: canvas.height - 250, w: 200, h: 30, type: 'solid' },
+                { x: 3750, y: canvas.height - 380, w: 200, h: 30, type: 'solid' },
+                { x: 4100, y: canvas.height - 250, w: 200, h: 30, type: 'solid' },
+                { x: 4800, y: canvas.height - 220, w: 300, h: 30, type: 'solid' },
+                { x: 5300, y: canvas.height - 320, w: 300, h: 30, type: 'solid' },
+
+                { x: 900, y: canvas.height - 220, w: 150, h: 15, type: 'one-way' }, 
+                { x: 1650, y: canvas.height - 250, w: 150, h: 15, type: 'one-way' }, 
+                { x: 3000, y: canvas.height - 250, w: 200, h: 15, type: 'one-way' }, 
+                { x: 4200, y: canvas.height - 280, w: 200, h: 15, type: 'one-way' },
+                { x: 5600, y: canvas.height - 220, w: 120, h: 15, type: 'one-way' }, 
+            ];
+
+            coins = [];
+            for(let i=0; i<25; i++) {
+                coins.push({ x: 500 + i * 280, y: canvas.height - 150 - Math.random() * 250, collected: false });
+            }
+
+            powerUps = [
+                { x: 650, y: canvas.height - 380, collected: false },
+                { x: 2000, y: canvas.height - 270, collected: false },
+                { x: 3800, y: canvas.height - 430, collected: false },
+                { x: 5000, y: canvas.height - 270, collected: false }
+            ];
+
+            enemies = [
+                { x: 600, y: canvas.height - GROUND_HEIGHT - 30, w: 30, h: 30, speed: getRandomSpeed(1.5, 3), range: 120, startX: 600, type: 'horizontal' },
+                { x: 1300, y: canvas.height - GROUND_HEIGHT - 30, w: 30, h: 30, speed: getRandomSpeed(1.5, 3), range: 180, startX: 1300, type: 'horizontal' },
+                { x: 3500, y: canvas.height - GROUND_HEIGHT - 30, w: 30, h: 30, speed: getRandomSpeed(2, 4), range: 250, startX: 3500, type: 'horizontal' },
+                { x: 2500, y: canvas.height - 300, w: 30, h: 30, speed: getRandomSpeed(2, 4), range: 120, startY: canvas.height - 300, type: 'vertical' },
+                { x: 4300, y: canvas.height - 400, w: 30, h: 30, speed: getRandomSpeed(2, 4), range: 150, startY: canvas.height - 400, type: 'vertical' },
+                { x: 1600, y: canvas.height - GROUND_HEIGHT - 40, w: 40, h: 40, type: 'projectile', lastShot: 0, interval: 140 },
+                { x: 4000, y: canvas.height - GROUND_HEIGHT - 40, w: 40, h: 40, type: 'projectile', lastShot: 0, interval: 110 },
+                { x: 5200, y: canvas.height - GROUND_HEIGHT - 40, w: 40, h: 40, type: 'projectile', lastShot: 0, interval: 100 },
+                { x: 2350, y: canvas.height - 350 - 40, w: 40, h: 40, type: 'projectile', lastShot: 0, interval: 180 },
+                { x: 4800, y: canvas.height - 220 - 40, w: 40, h: 40, type: 'projectile', lastShot: 0, interval: 200 }
+            ];
+            
+            projectiles = [];
+            goal.y = canvas.height - GROUND_HEIGHT - goal.height;
+            particles = [];
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = Math.min(600, window.innerHeight);
+            player.y = canvas.height - GROUND_HEIGHT - player.height;
+            initLevel();
+        }
+
+        window.addEventListener('keydown', e => {
+            keys[e.code] = true;
+            if (e.code === 'KeyR' && gameState.isStarted) resetGame();
+            if (e.code === 'Space' && !gameState.isStarted) {
+                startGame();
+            }
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        const bindTouch = (id, prop) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); touch[prop] = true; });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); touch[prop] = false; });
+        };
+        bindTouch('btn-left', 'left');
+        bindTouch('btn-right', 'right');
+        bindTouch('btn-jump', 'jump');
+
+        function startGame() {
+            gameState.isStarted = true;
+            titleScreen.style.display = 'none';
+            uiLayer.style.display = 'block';
+            mobileControls.style.display = 'flex';
+            
+            // Start BGM on user interaction
+            bgm.play().catch(err => console.log("Audio play failed:", err));
+            
+            resetGame();
+        }
+
+        function resetGame() {
+            gameState.score = 0;
+            gameState.lives = 3;
+            gameState.isGameOver = false;
+            gameState.isClearing = false;
+            gameState.cameraX = 0;
+            player.x = 100;
+            player.isLarge = true;
+            player.isSuper = false;
+            player.canDoubleJump = false;
+            player.opacity = 1.0;
+            updatePlayerSize();
+            player.y = canvas.height - GROUND_HEIGHT - player.height;
+            player.velX = 0;
+            player.velY = 0;
+            player.invincible = 0;
+            player.facingRight = false;
+            updateStatusUI();
+            overlay.style.display = 'none';
+            initLevel();
+        }
+
+        function updatePlayerSize() {
+            const oldHeight = player.height;
+            let newWidth, newHeight;
+            if (player.isSuper) {
+                newWidth = PLAYER_SIZE_SUPER;
+                newHeight = PLAYER_SIZE_SUPER;
+            } else if (player.isLarge) {
+                newWidth = PLAYER_SIZE_LARGE;
+                newHeight = PLAYER_SIZE_LARGE;
+            } else {
+                newWidth = PLAYER_SIZE_SMALL;
+                newHeight = PLAYER_SIZE_SMALL;
+            }
+            player.y -= (newHeight - oldHeight);
+            player.width = newWidth;
+            player.height = newHeight;
+            scoreEl.innerText = gameState.score;
+            livesEl.innerText = gameState.lives;
+        }
+
+        function updateStatusUI() {
+            if (player.isSuper) {
+                statusEl.innerText = 'Power: Super (2段ジャンプ可)';
+                statusEl.className = 'text-sm font-bold text-purple-600';
+            } else if (player.isLarge) {
+                statusEl.innerText = 'Power: Large';
+                statusEl.className = 'text-sm font-bold text-blue-600';
+            } else {
+                statusEl.innerText = 'Power: Small';
+                statusEl.className = 'text-sm font-bold text-orange-600';
+            }
+        }
+
+        function update() {
+            if (!gameState.isStarted || gameState.isGameOver) return;
+            if (gameState.isClearing) {
+                const doorX = goal.x + goal.width / 2 - player.width / 2;
+                if (Math.abs(player.x - doorX) > 2) {
+                    player.x += (doorX - player.x) * 0.05;
+                    player.facingRight = (doorX > player.x);
+                } else {
+                    player.opacity -= 0.02;
+                    if (player.opacity <= 0) {
+                        player.opacity = 0;
+                        endGame("MISSION COMPLETE!", true);
+                    }
+                }
+                player.velY += GRAVITY;
+                handlePlatformCollisions();
+                player.y += player.velY;
+                return; 
+            }
+            if (player.invincible > 0) player.invincible--;
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.05;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            if (keys['ArrowLeft'] || keys['KeyA'] || touch.left) {
+                player.velX = -MOVE_SPEED;
+                player.facingRight = false;
+            } else if (keys['ArrowRight'] || keys['KeyD'] || touch.right) {
+                player.velX = MOVE_SPEED;
+                player.facingRight = true;
+            } else {
+                player.velX *= 0.8;
+                if (Math.abs(player.velX) < 0.1) player.velX = 0;
+            }
+            const jumpKeyAction = keys['ArrowUp'] || keys['KeyW'] || keys['Space'] || touch.jump;
+            if (jumpKeyAction && !jumpKeyPrev) {
+                if (player.onGround) {
+                    player.velY = JUMP_FORCE;
+                    player.onGround = false;
+                    player.canDoubleJump = player.isSuper;
+                    createJumpEffect(player.x + player.width / 2, player.y + player.height);
+                } else if (player.canDoubleJump) {
+                    player.velY = DOUBLE_JUMP_FORCE; 
+                    player.canDoubleJump = false;
+                    createJumpEffect(player.x + player.width / 2, player.y + player.height);
+                }
+            }
+            jumpKeyPrev = jumpKeyAction;
+            player.velY += GRAVITY;
+            player.x += player.velX;
+            player.y += player.velY;
+            handlePlatformCollisions();
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const pr = projectiles[i];
+                pr.x += pr.vx;
+                pr.y += pr.vy;
+                pr.vy += 0.2; 
+                if (player.invincible === 0 &&
+                    pr.x < player.x + player.width && pr.x + pr.w > player.x &&
+                    pr.y < player.y + player.height && pr.y + pr.h > player.y) {
+                    playerHit();
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+                if (pr.y > canvas.height || Math.abs(pr.x - player.x) > 1000) {
+                    projectiles.splice(i, 1);
+                }
+            }
+            coins.forEach(c => {
+                if (!c.collected) {
+                    if (player.x < c.x + 20 && player.x + player.width > c.x &&
+                        player.y < c.y + 20 && player.y + player.height > c.y) {
+                        c.collected = true;
+                        gameState.score += 10;
+                        scoreEl.innerText = gameState.score;
+                    }
+                }
+            });
+            powerUps.forEach(p => {
+                if (!p.collected) {
+                    if (player.x < p.x + 30 && player.x + player.width > p.x &&
+                        player.y < p.y + 30 && player.y + player.height > p.y) {
+                        p.collected = true;
+                        if (!player.isLarge) player.isLarge = true;
+                        else player.isSuper = true;
+                        gameState.score += 100;
+                        updatePlayerSize();
+                        handlePlatformCollisions();
+                        updateStatusUI();
+                    }
+                }
+            });
+            enemies.forEach(e => {
+                if (e.y > -1000) {
+                    if (e.type === 'horizontal') {
+                        e.x += e.speed;
+                        if (Math.abs(e.x - e.startX) > e.range) e.speed *= -1;
+                    } else if (e.type === 'vertical') {
+                        e.y += e.speed;
+                        if (Math.abs(e.y - e.startY) > e.range) e.speed *= -1;
+                    } else if (e.type === 'projectile') {
+                        e.lastShot++;
+                        const inCameraView = (e.x > gameState.cameraX && e.x < gameState.cameraX + canvas.width);
+                        if (inCameraView && e.lastShot > e.interval) {
+                            e.lastShot = 0;
+                            const dx = player.x - e.x;
+                            projectiles.push({
+                                x: e.x + e.w/2,
+                                y: e.y,
+                                w: 15,
+                                h: 15,
+                                vx: dx > 0 ? 5 : -5,
+                                vy: -6
+                            });
+                        }
+                    }
+                    if (player.x < e.x + e.w && player.x + player.width > e.x &&
+                        player.y < e.y + e.h && player.y + player.height > e.y) {
+                        if (player.velY > 0 && player.y + player.height - player.velY <= e.y + 10) {
+                            e.y = -2000;
+                            player.velY = JUMP_FORCE * 0.6;
+                            gameState.score += 50;
+                            scoreEl.innerText = gameState.score;
+                        } else if (player.invincible === 0) {
+                            playerHit();
+                        }
+                    }
+                }
+            });
+            if (player.x + player.width > goal.x && player.x < goal.x + goal.width &&
+                player.y + player.height > goal.y && player.y < goal.y + goal.height) {
+                gameState.isClearing = true;
+                player.velX = 0;
+            }
+            if (player.y > canvas.height + 100) {
+                player.isSuper = false;
+                player.isLarge = false; 
+                playerLifeLost();
+            }
+            const targetCameraX = player.x - canvas.width / 2.5;
+            gameState.cameraX += (targetCameraX - gameState.cameraX) * 0.1;
+            if (gameState.cameraX < 0) gameState.cameraX = 0;
+            if (gameState.cameraX > goal.x - canvas.width + 400) gameState.cameraX = goal.x - canvas.width + 400;
+        }
+
+        function handlePlatformCollisions() {
+            player.onGround = false;
+            platforms.forEach(p => {
+                if (player.x + player.width * 0.7 > p.x && player.x + player.width * 0.3 < p.x + p.w) {
+                    const playerBottom = player.y + player.height;
+                    const platformTop = p.y;
+                    if (p.type === 'solid') {
+                        if (player.velY >= 0) {
+                            if (playerBottom >= platformTop && playerBottom <= platformTop + Math.max(5, player.velY + 5)) {
+                                player.y = platformTop - player.height;
+                                player.velY = 0;
+                                player.onGround = true;
+                            }
+                        } else if (player.velY < 0) {
+                            const playerTop = player.y;
+                            const platformBottom = p.y + p.h;
+                            if (playerTop <= platformBottom && playerTop >= platformBottom + player.velY - 5) {
+                                player.y = platformBottom;
+                                player.velY = 0;
+                            }
+                        }
+                    } else if (p.type === 'one-way') {
+                        if (player.velY >= 0) {
+                            if (playerBottom >= platformTop && playerBottom <= platformTop + Math.max(10, player.velY + 10)) {
+                                if (playerBottom - Math.max(5, player.velY) <= platformTop + 1) {
+                                    player.y = platformTop - player.height;
+                                    player.velY = 0;
+                                    player.onGround = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function playerHit() {
+            if (player.isSuper) {
+                player.isSuper = false;
+                player.invincible = INVINCIBLE_DURATION;
+                updatePlayerSize();
+                updateStatusUI();
+            } else if (player.isLarge) {
+                player.isLarge = false;
+                player.invincible = INVINCIBLE_DURATION;
+                updatePlayerSize();
+                updateStatusUI();
+            } else {
+                playerLifeLost();
+            }
+        }
+
+        function playerLifeLost() {
+            gameState.lives--;
+            livesEl.innerText = gameState.lives;
+            if (gameState.lives <= 0) {
+                endGame("GAME OVER", false);
+            } else {
+                player.isLarge = true;
+                player.isSuper = false;
+                updatePlayerSize();
+                updateStatusUI();
+                player.x = Math.max(0, player.x - 300);
+                player.y = -100;
+                player.velX = 0;
+                player.velY = 0;
+                player.invincible = INVINCIBLE_DURATION;
+            }
+        }
+
+        function endGame(title, isWin) {
+            gameState.isGameOver = true;
+            msgTitle.innerText = title;
+            msgTitle.className = `text-4xl font-bold mb-2 ${isWin ? 'text-yellow-400' : 'text-red-500'}`;
+            msgBody.innerText = isWin ? "無事出社できました！ スコア: " + gameState.score : "出社に失敗しました... スコア: " + gameState.score;
+            overlay.style.display = "block";
+        }
+
+        function drawTie(x, y) {
+            ctx.fillStyle = '#ef4444'; 
+            ctx.beginPath();
+            ctx.moveTo(x + 10, y);
+            ctx.lineTo(x + 20, y);
+            ctx.lineTo(x + 25, y + 10);
+            ctx.lineTo(x + 15, y + 30);
+            ctx.lineTo(x + 5, y + 10);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (backgroundImg.complete) {
+                const bgScale = canvas.height / backgroundImg.height;
+                const bgWidth = backgroundImg.width * bgScale;
+                const parallaxX = -(gameState.cameraX * 0.3) % bgWidth;
+                ctx.drawImage(backgroundImg, parallaxX, 0, bgWidth, canvas.height);
+                ctx.drawImage(backgroundImg, parallaxX + bgWidth, 0, bgWidth, canvas.height);
+                if (parallaxX + bgWidth < canvas.width) {
+                    ctx.drawImage(backgroundImg, parallaxX + bgWidth * 2, 0, bgWidth, canvas.height);
+                }
+            }
+
+            if (!gameState.isStarted) {
+                requestAnimationFrame(draw);
+                return;
+            }
+
+            ctx.save();
+            ctx.translate(-gameState.cameraX, 0);
+            platforms.forEach(p => {
+                if (p.type === 'solid') {
+                    ctx.fillStyle = '#444'; 
+                    ctx.fillRect(p.x, p.y, p.w, p.h);
+                    ctx.fillStyle = '#666';
+                    ctx.fillRect(p.x, p.y, p.w, 6);
+                } else {
+                    ctx.fillStyle = '#334155';
+                    ctx.fillRect(p.x, p.y, p.w, 8);
+                }
+            });
+            coins.forEach(c => {
+                if (!c.collected) {
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.beginPath();
+                    ctx.arc(c.x + 10, c.y + 10, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+            powerUps.forEach(p => {
+                if (!p.collected) drawTie(p.x, p.y + Math.sin(Date.now() / 200) * 5);
+            });
+            projectiles.forEach(pr => {
+                ctx.fillStyle = '#333';
+                ctx.beginPath();
+                ctx.arc(pr.x + pr.w/2, pr.y + pr.h/2, pr.w/2, 0, Math.PI*2);
+                ctx.fill();
+            });
+            enemies.forEach(e => {
+                if (e.y > -1000) {
+                    if (e.type === 'projectile') {
+                        ctx.fillStyle = '#4b5563'; 
+                        ctx.fillRect(e.x, e.y, e.w, e.h);
+                        ctx.fillStyle = '#ef4444';
+                        ctx.fillRect(e.x + 5, e.y + 5, 5, 5); 
+                        ctx.fillRect(e.x + e.w - 10, e.y + 5, 5, 5);
+                    } else {
+                        ctx.fillStyle = (e.type === 'vertical') ? '#dc2626' : '#ef4444';
+                        ctx.fillRect(e.x, e.y, e.w, e.h);
+                        ctx.fillStyle = 'white';
+                        ctx.fillRect(e.x + 4, e.y + 6, 8, 8);
+                        ctx.fillRect(e.x + 18, e.y + 6, 8, 8);
+                    }
+                }
+            });
+            ctx.drawImage(goalImg, goal.x, goal.y, goal.width, goal.height);
+            if (player.invincible === 0 || (player.invincible % 8 < 4)) {
+                ctx.save();
+                ctx.globalAlpha = player.opacity; 
+                if (player.isSuper) {
+                    ctx.shadowBlur = 20;
+                    ctx.shadowColor = 'rgba(255, 215, 0, 0.9)';
+                }
+                let currentImg = player.isSuper ? playerSuperImg : (player.isLarge ? playerImg : playerSmallImg);
+                if (player.facingRight) {
+                    ctx.translate(player.x + player.width, 0);
+                    ctx.scale(-1, 1);
+                    ctx.drawImage(currentImg, 0, player.y, player.width, player.height);
+                } else {
+                    ctx.drawImage(currentImg, player.x, player.y, player.width, player.height);
+                }
+                ctx.restore();
+            }
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+            ctx.restore();
+            
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        window.onload = () => {
+            resize();
+            draw();
+        };
+        window.addEventListener('resize', resize);
+    </script>
+</body>
+</html>
